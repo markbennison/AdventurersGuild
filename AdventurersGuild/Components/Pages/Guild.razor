@@ -155,9 +155,9 @@
 </section>
 
 @code {
-    private IReadOnlyList<Adventurer>? adventurers;
-    private IReadOnlyList<Party>? parties;
-    private IReadOnlyList<Quest>? quests;
+    private IReadOnlyList<Adventurer> adventurers = [];
+    private IReadOnlyList<Party> parties = [];
+    private IReadOnlyList<Quest> quests = [];
     private IReadOnlyList<Quest> allQuests = [];
     private string? statusFilter;
     private string? message;
