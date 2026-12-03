@@ -1,0 +1,213 @@
+@page "/guild"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authorization
+@using AdventurersGuild.Data
+@using AdventurersGuild.Services
+@inject GuildService GuildService
+
+<PageTitle>Adventurers' Guild</PageTitle>
+
+<h1>Adventurers' Guild</h1>
+<p class="text-muted">Authenticated members can view guild data. Guildmasters can manage it.</p>
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <div class="alert @(success ? "alert-success" : "alert-danger")" role="alert">@message</div>
+}
+
+<section class="mb-4">
+    <h2>Adventurers</h2>
+    @if (adventurers is null) { <p>Loading...</p> }
+    else if (adventurers.Count == 0) { <p>No adventurers have been registered.</p> }
+    else
+    {
+        <table class="table"><thead><tr><th>Name</th><th>Class</th><th>Level</th></tr></thead><tbody>
+        @foreach (var adventurer in adventurers)
+        {
+            <tr><td>@adventurer.Name</td><td>@adventurer.CharacterClass</td><td>@adventurer.Level</td></tr>
+        }
+        </tbody></table>
+    }
+    <AuthorizeView Roles="Guildmaster">
+        <Authorized Context="authorizedContext">
+            <EditForm Model="adventurerForm" OnValidSubmit="CreateAdventurerAsync" class="row g-2" FormName="create-adventurer">
+                <DataAnnotationsValidator /><ValidationSummary />
+                <div class="col"><InputText class="form-control" @bind-Value="adventurerForm.Name" placeholder="Name" /></div>
+                <div class="col"><InputText class="form-control" @bind-Value="adventurerForm.CharacterClass" placeholder="Character class" /></div>
+                <div class="col"><InputNumber class="form-control" @bind-Value="adventurerForm.Level" /></div>
+                <div class="col-auto"><button class="btn btn-primary">Add adventurer</button></div>
+            </EditForm>
+            <EditForm Model="partyEditForm" OnValidSubmit="UpdatePartyAsync" class="row g-2 mt-2" FormName="edit-party">
+                <DataAnnotationsValidator /><ValidationSummary />
+                <div class="col"><InputNumber class="form-control" @bind-Value="partyEditForm.Id" placeholder="Party ID" /></div>
+                <div class="col"><InputText class="form-control" @bind-Value="partyEditForm.Name" placeholder="Party name" /></div>
+                <div class="col-auto"><button class="btn btn-outline-primary">Update party</button></div>
+            </EditForm>
+            <EditForm Model="adventurerEditForm" OnValidSubmit="UpdateAdventurerAsync" class="row g-2 mt-2" FormName="edit-adventurer">
+                <DataAnnotationsValidator /><ValidationSummary />
+                <div class="col"><InputNumber class="form-control" @bind-Value="adventurerEditForm.Id" placeholder="Adventurer ID" /></div>
+                <div class="col"><InputText class="form-control" @bind-Value="adventurerEditForm.Name" placeholder="Name" /></div>
+                <div class="col"><InputText class="form-control" @bind-Value="adventurerEditForm.CharacterClass" placeholder="Character class" /></div>
+                <div class="col"><InputNumber class="form-control" @bind-Value="adventurerEditForm.Level" /></div>
+                <div class="col-auto"><button class="btn btn-outline-primary">Update adventurer</button></div>
+            </EditForm>
+        </Authorized>
+    </AuthorizeView>
+</section>
+
+<section class="mb-4">
+    <h2>Parties</h2>
+    @if (parties is null) { <p>Loading...</p> }
+    else if (parties.Count == 0) { <p>No parties have been created.</p> }
+    else
+    {
+        <table class="table"><thead><tr><th>Name</th><th>Members</th></tr></thead><tbody>
+        @foreach (var party in parties)
+        {
+            <tr><td>@party.Name</td><td>@(string.Join(", ", party.Members.Select(member => member.Adventurer.Name)))</td></tr>
+        }
+        </tbody></table>
+    }
+    <AuthorizeView Roles="Guildmaster">
+        <Authorized Context="authorizedContext">
+            <EditForm Model="partyForm" OnValidSubmit="CreatePartyAsync" class="row g-2" FormName="create-party">
+                <DataAnnotationsValidator /><ValidationSummary />
+                <div class="col"><InputText class="form-control" @bind-Value="partyForm.Name" placeholder="Party name" /></div>
+                <div class="col-auto"><button class="btn btn-primary">Create party</button></div>
+            </EditForm>
+            <EditForm Model="membershipForm" OnValidSubmit="RemoveMemberAsync" class="row g-2 mt-2" FormName="remove-member">
+                <DataAnnotationsValidator />
+                <div class="col"><InputNumber class="form-control" @bind-Value="membershipForm.PartyId" placeholder="Party ID" /></div>
+                <div class="col"><InputNumber class="form-control" @bind-Value="membershipForm.AdventurerId" placeholder="Adventurer ID" /></div>
+                <div class="col-auto"><button class="btn btn-outline-danger">Remove member</button></div>
+            </EditForm>
+            <EditForm Model="membershipForm" OnValidSubmit="AddMemberAsync" class="row g-2 mt-2" FormName="add-member">
+                <DataAnnotationsValidator />
+                <div class="col"><InputNumber class="form-control" @bind-Value="membershipForm.PartyId" placeholder="Party ID" /></div>
+                <div class="col"><InputNumber class="form-control" @bind-Value="membershipForm.AdventurerId" placeholder="Adventurer ID" /></div>
+                <div class="col-auto"><button class="btn btn-secondary">Add member</button></div>
+            </EditForm>
+            <EditForm Model="questEditForm" OnValidSubmit="UpdateQuestAsync" class="row g-2 mt-2" FormName="edit-quest">
+                <DataAnnotationsValidator /><ValidationSummary />
+                <div class="col"><InputNumber class="form-control" @bind-Value="questEditForm.Id" placeholder="Quest ID" /></div>
+                <div class="col"><InputText class="form-control" @bind-Value="questEditForm.Title" placeholder="Quest title" /></div>
+                <div class="col"><InputNumber class="form-control" @bind-Value="questEditForm.MinimumLevel" /></div>
+                <div class="col"><InputNumber class="form-control" @bind-Value="questEditForm.GoldReward" /></div>
+                <div class="col-auto"><button class="btn btn-outline-primary">Update quest</button></div>
+            </EditForm>
+        </Authorized>
+    </AuthorizeView>
+</section>
+
+<section class="mb-4">
+    <h2>Quests</h2>
+    <div class="mb-2">
+        <label for="quest-status">Filter by status</label>
+        <select id="quest-status" class="form-select" value="@statusFilter" @onchange="FilterChangedAsync">
+            <option value="">All</option>
+            @foreach (var status in Enum.GetValues<QuestStatus>()) { <option value="@status">@status</option> }
+        </select>
+    </div>
+    @if (quests is null) { <p>Loading...</p> }
+    else if (quests.Count == 0) { <p>No matching quests.</p> }
+    else
+    {
+        <table class="table"><thead><tr><th>Title</th><th>Minimum level</th><th>Reward</th><th>Status</th><th>Party</th><th></th></tr></thead><tbody>
+        @foreach (var quest in quests)
+        {
+            <tr><td>@quest.Title</td><td>@quest.MinimumLevel</td><td>@quest.GoldReward</td><td>@quest.Status</td><td>@quest.AssignedParty?.Name</td><td><AuthorizeView Roles="Guildmaster"><Authorized Context="authorizedContext">@if (quest.Status == QuestStatus.InProgress) { <button class="btn btn-sm btn-success" @onclick="() => CompleteQuestAsync(quest.Id)">Complete</button> }</Authorized></AuthorizeView></td></tr>
+        }
+        </tbody></table>
+    }
+    <AuthorizeView Roles="Guildmaster">
+        <Authorized Context="authorizedContext">
+            <EditForm Model="questForm" OnValidSubmit="CreateQuestAsync" class="row g-2" FormName="create-quest">
+                <DataAnnotationsValidator /><ValidationSummary />
+                <div class="col"><InputText class="form-control" @bind-Value="questForm.Title" placeholder="Quest title" /></div>
+                <div class="col"><InputNumber class="form-control" @bind-Value="questForm.MinimumLevel" /></div>
+                <div class="col"><InputNumber class="form-control" @bind-Value="questForm.GoldReward" /></div>
+                <div class="col-auto"><button class="btn btn-primary">Create quest</button></div>
+            </EditForm>
+            <EditForm Model="assignmentForm" OnValidSubmit="AssignQuestAsync" class="row g-2 mt-2" FormName="assign-quest">
+                <DataAnnotationsValidator />
+                <div class="col"><InputNumber class="form-control" @bind-Value="assignmentForm.QuestId" placeholder="Quest ID" /></div>
+                <div class="col"><InputNumber class="form-control" @bind-Value="assignmentForm.PartyId" placeholder="Party ID" /></div>
+                <div class="col-auto"><button class="btn btn-secondary">Assign quest</button></div>
+            </EditForm>
+        </Authorized>
+    </AuthorizeView>
+</section>
+
+@code {
+    private IReadOnlyList<Adventurer>? adventurers;
+    private IReadOnlyList<Party>? parties;
+    private IReadOnlyList<Quest>? quests;
+    private string? statusFilter;
+    private string? message;
+    private bool success;
+    private readonly AdventurerForm adventurerForm = new();
+    private readonly AdventurerEditForm adventurerEditForm = new();
+    private readonly PartyForm partyForm = new();
+    private readonly PartyEditForm partyEditForm = new();
+    private readonly MembershipForm membershipForm = new();
+    private readonly QuestForm questForm = new();
+    private readonly QuestEditForm questEditForm = new();
+    private readonly AssignmentForm assignmentForm = new();
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        adventurers = (await GuildService.GetAdventurersAsync()).Value ?? [];
+        parties = (await GuildService.GetPartiesAsync()).Value ?? [];
+        var status = Enum.TryParse<QuestStatus>(statusFilter, out var parsed) ? parsed : (QuestStatus?)null;
+        quests = (await GuildService.GetQuestsAsync(status)).Value ?? [];
+    }
+
+    private async Task FilterChangedAsync(ChangeEventArgs args)
+    {
+        statusFilter = args.Value?.ToString();
+        await LoadAsync();
+    }
+
+    private async Task CreateAdventurerAsync() { await ShowResultAsync(await GuildService.CreateAdventurerAsync(adventurerForm.Name, adventurerForm.CharacterClass, adventurerForm.Level)); adventurerForm.Clear(); }
+    private async Task UpdateAdventurerAsync() => await ShowResultAsync(await GuildService.UpdateAdventurerAsync(adventurerEditForm.Id, adventurerEditForm.Name, adventurerEditForm.CharacterClass, adventurerEditForm.Level));
+    private async Task CreatePartyAsync() { await ShowResultAsync(await GuildService.CreatePartyAsync(partyForm.Name)); partyForm.Clear(); }
+    private async Task UpdatePartyAsync() => await ShowResultAsync(await GuildService.UpdatePartyAsync(partyEditForm.Id, partyEditForm.Name));
+    private async Task AddMemberAsync() { await ShowResultAsync(await GuildService.AddMemberAsync(membershipForm.PartyId, membershipForm.AdventurerId)); await LoadAsync(); }
+    private async Task RemoveMemberAsync() { await ShowResultAsync(await GuildService.RemoveMemberAsync(membershipForm.PartyId, membershipForm.AdventurerId)); await LoadAsync(); }
+    private async Task CreateQuestAsync() { await ShowResultAsync(await GuildService.CreateQuestAsync(questForm.Title, questForm.MinimumLevel, questForm.GoldReward)); questForm.Clear(); }
+    private async Task UpdateQuestAsync() => await ShowResultAsync(await GuildService.UpdateQuestAsync(questEditForm.Id, questEditForm.Title, questEditForm.MinimumLevel, questEditForm.GoldReward));
+    private async Task AssignQuestAsync() { await ShowResultAsync(await GuildService.AssignQuestAsync(assignmentForm.QuestId, assignmentForm.PartyId)); }
+    private async Task CompleteQuestAsync(int id) { await ShowResultAsync(await GuildService.CompleteQuestAsync(id)); }
+
+    private async Task ShowResultAsync(OperationResult result)
+    {
+        success = result.Succeeded;
+        message = result.Succeeded ? "Operation completed." : result.Error;
+        await LoadAsync();
+    }
+    private sealed class AdventurerEditForm : AdventurerForm { public int Id { get; set; } }
+
+    private async Task ShowResultAsync<T>(OperationResult<T> result)
+    {
+        success = result.Succeeded;
+        message = result.Succeeded ? "Operation completed." : result.Error;
+        await LoadAsync();
+    }
+
+    private class AdventurerForm
+    {
+        [Required] public string Name { get; set; } = string.Empty;
+        [Required] public string CharacterClass { get; set; } = string.Empty;
+        [Range(1, 20)] public int Level { get; set; } = 1;
+        public void Clear() { Name = string.Empty; CharacterClass = string.Empty; Level = 1; }
+    }
+    private sealed class PartyForm { [Required] public string Name { get; set; } = string.Empty; public void Clear() => Name = string.Empty; }
+    private sealed class PartyEditForm { [Range(1, int.MaxValue)] public int Id { get; set; } [Required] public string Name { get; set; } = string.Empty; }
+    private sealed class MembershipForm { [Range(1, int.MaxValue)] public int PartyId { get; set; } [Range(1, int.MaxValue)] public int AdventurerId { get; set; } }
+    private class QuestForm { [Required] public string Title { get; set; } = string.Empty; [Range(1, 20)] public int MinimumLevel { get; set; } = 1; [Range(1, int.MaxValue)] public int GoldReward { get; set; } = 1; public void Clear() { Title = string.Empty; MinimumLevel = 1; GoldReward = 1; } }
+    private sealed class QuestEditForm : QuestForm { public int Id { get; set; } }
+    private sealed class AssignmentForm { [Range(1, int.MaxValue)] public int QuestId { get; set; } [Range(1, int.MaxValue)] public int PartyId { get; set; } }
+}
